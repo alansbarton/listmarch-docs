@@ -33,9 +33,9 @@ flowchart TB
 
 ### 1. Shared error model (`packages/shared`)
 
-- A typed `AppError` with `code` (e.g. `ROSTER_NOT_FOUND`, `VALIDATION_FAILED`, `RATE_LIMITED`),
-  HTTP `status`, user-safe `message`, optional `details`, and an `expose` flag (whether the message is
-  safe to show users).
+- A typed `AppError` with `code` (e.g. `NOT_FOUND`, `VALIDATION_FAILED`), HTTP `status` (set by the
+  code), user-safe `message`, optional `details`, and an `expose` flag (whether the message is safe to
+  show users).
 - API error response shape (documented in OpenAPI):
   ```json
   { "error": { "code": "VALIDATION_FAILED", "message": "Points limit must be at least 100.",
@@ -46,12 +46,15 @@ flowchart TB
 ### 2. API (Fastify)
 
 - **Global error handler** (`setErrorHandler`):
-  - Zod errors → 400 with field details
+  - Requests that fail a route's Zod schema → 400, naming the first invalid field
+  - A Zod error anywhere else → 500, because our own data is wrong
+  - Requests Fastify refuses (broken JSON, too large) → their 4xx status, code `BAD_REQUEST`
   - `AppError` → its status and code
   - Prisma known errors mapped (e.g. unique violation → 409, record not found → 404)
   - Anything else → 500, generic message, **reported to Sentry**, full detail logged
 - **Not-found handler** for unknown routes, using the same shape
-- **Request IDs:** generated per request (or taken from `x-request-id`), included in every log line,
+- **Request IDs:** generated per request (or taken from `x-request-id`, if it is short and has only
+  safe characters), included in every log line,
   every error response and every Sentry event
 - **Process-level safety nets:** `unhandledRejection` and `uncaughtException` are logged and reported,
   then the process exits cleanly so the host restarts it (no limping along in a broken state)
